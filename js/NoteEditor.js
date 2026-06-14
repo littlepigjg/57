@@ -29,34 +29,43 @@ class NoteEditor {
     }
 
     _initSampleData() {
+        const createNote = (pitch, octave, duration, dotted = false, tie = false) => ({
+            id: NoteUtils.generateNoteId(),
+            pitch,
+            octave,
+            duration: NoteUtils.getActualDuration(duration, dotted),
+            dotted,
+            tie
+        });
+
         this.notes = [
-            { id: 'n_' + Date.now() + '_1', pitch: 5, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_2', pitch: 3, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_3', pitch: 5, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_4', pitch: 6, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_5', pitch: 5, octave: 0, duration: 1, dotted: false, tie: true },
-            { id: 'n_' + Date.now() + '_6', pitch: 5, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_7', pitch: 3, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_8', pitch: 2, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_9', pitch: 1, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_10', pitch: 2, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_11', pitch: 3, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_12', pitch: 5, octave: 0, duration: 2, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_13', pitch: 6, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_14', pitch: 5, octave: 0, duration: 1, dotted: false, tie: true },
-            { id: 'n_' + Date.now() + '_15', pitch: 5, octave: 0, duration: 0.5, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_16', pitch: 3, octave: 0, duration: 0.5, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_17', pitch: 2, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_18', pitch: 1, octave: -1, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_19', pitch: 2, octave: 0, duration: 1, dotted: false, tie: false },
-            { id: 'n_' + Date.now() + '_20', pitch: 1, octave: 0, duration: 2, dotted: false, tie: false }
+            createNote(5, 0, 1),
+            createNote(3, 0, 1),
+            createNote(5, 0, 1),
+            createNote(6, 0, 1),
+            createNote(5, 0, 1, false, true),
+            createNote(5, 0, 1),
+            createNote(3, 0, 1),
+            createNote(2, 0, 1),
+            createNote(1, 0, 1),
+            createNote(2, 0, 1),
+            createNote(3, 0, 1),
+            createNote(5, 0, 2),
+            createNote(6, 0, 1),
+            createNote(5, 0, 1, false, true),
+            createNote(5, 0, 0.5),
+            createNote(3, 0, 0.5),
+            createNote(2, 0, 1),
+            createNote(1, -1, 1),
+            createNote(2, 0, 1),
+            createNote(1, 0, 2)
         ];
 
         this.barLines = [
-            { id: 'bl_1', position: 4, type: 'single' },
-            { id: 'bl_2', position: 8, type: 'single' },
-            { id: 'bl_3', position: 12, type: 'single' },
-            { id: 'bl_4', position: 16, type: 'double' }
+            { id: NoteUtils.generateBarLineId(), position: 4, type: 'single' },
+            { id: NoteUtils.generateBarLineId(), position: 8, type: 'single' },
+            { id: NoteUtils.generateBarLineId(), position: 12, type: 'single' },
+            { id: NoteUtils.generateBarLineId(), position: 16, type: 'double' }
         ];
     }
 
@@ -80,7 +89,6 @@ class NoteEditor {
         const canvas = this.scoreRenderer.canvas;
         let isDragging = false;
         let dragNoteId = null;
-        let dragStartX = 0;
         let dragStartIndex = -1;
 
         const getCanvasPos = (e) => {
@@ -99,7 +107,6 @@ class NoteEditor {
                 this.setSelectedNote(clickedNote.id);
                 isDragging = true;
                 dragNoteId = clickedNote.id;
-                dragStartX = pos.x;
                 dragStartIndex = this.notes.findIndex(n => n.id === dragNoteId);
             } else if (clickedBarLine) {
                 this.setSelectedBarLine(clickedBarLine.id);
@@ -174,11 +181,7 @@ class NoteEditor {
     }
 
     setTool(prop, value) {
-        if (prop === 'octave') {
-            this.currentTool.octave = value;
-        } else {
-            this.currentTool[prop] = value;
-        }
+        this.currentTool[prop] = value;
     }
 
     getTool() {
@@ -187,16 +190,13 @@ class NoteEditor {
 
     addNote(index) {
         const tool = this.currentTool;
-        let duration = tool.duration;
-        if (tool.dotted) {
-            duration *= 1.5;
-        }
+        const actualDuration = NoteUtils.getActualDuration(tool.duration, tool.dotted);
 
         const newNote = {
-            id: 'n_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            id: NoteUtils.generateNoteId(),
             pitch: tool.pitch,
             octave: tool.octave,
-            duration: duration,
+            duration: actualDuration,
             dotted: tool.dotted,
             tie: tool.tie
         };
@@ -220,16 +220,13 @@ class NoteEditor {
 
     addRest(index) {
         const tool = this.currentTool;
-        let duration = tool.duration;
-        if (tool.dotted) {
-            duration *= 1.5;
-        }
+        const actualDuration = NoteUtils.getActualDuration(tool.duration, tool.dotted);
 
         const newNote = {
-            id: 'n_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            id: NoteUtils.generateNoteId(),
             pitch: 0,
             octave: 0,
-            duration: duration,
+            duration: actualDuration,
             dotted: tool.dotted,
             tie: false
         };
@@ -253,16 +250,14 @@ class NoteEditor {
 
     addBarLine(position) {
         if (position === undefined) {
-            let totalDuration = 0;
-            this.notes.forEach(n => totalDuration += n.duration);
-            position = totalDuration;
+            position = NoteUtils.getTotalDuration(this.notes);
         }
 
         const exists = this.barLines.some(bl => Math.abs(bl.position - position) < 0.1);
         if (exists) return null;
 
         const newBarLine = {
-            id: 'bl_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            id: NoteUtils.generateBarLineId(),
             position: position,
             type: 'single'
         };
@@ -329,15 +324,38 @@ class NoteEditor {
 
     updateNote(id, updates) {
         const note = this.notes.find(n => n.id === id);
-        if (note) {
-            Object.assign(note, updates);
-            if (updates.dotted !== undefined && updates.duration === undefined) {
-                const baseDuration = note.dotted ? note.duration / 1.5 : note.duration * 1.5;
-                if (updates.dotted) note.duration = baseDuration;
+        if (!note) return;
+
+        if (updates.dotted !== undefined && updates.duration === undefined) {
+            const newDotted = updates.dotted;
+            if (note.dotted !== newDotted) {
+                note.duration = NoteUtils.recalculateDuration(note, newDotted);
             }
-            this._syncToRenderer();
-            this._emit('notesChanged', this.notes);
+            note.dotted = newDotted;
+        } else if (updates.duration !== undefined && updates.dotted === undefined) {
+            if (note.dotted) {
+                const baseDuration = updates.duration;
+                note.duration = NoteUtils.getActualDuration(baseDuration, true);
+            } else {
+                note.duration = updates.duration;
+            }
+        } else if (updates.duration !== undefined && updates.dotted !== undefined) {
+            note.duration = NoteUtils.getActualDuration(updates.duration, updates.dotted);
+            note.dotted = updates.dotted;
         }
+
+        if (updates.pitch !== undefined) {
+            note.pitch = updates.pitch;
+        }
+        if (updates.octave !== undefined) {
+            note.octave = updates.octave;
+        }
+        if (updates.tie !== undefined) {
+            note.tie = updates.tie;
+        }
+
+        this._syncToRenderer();
+        this._emit('notesChanged', this.notes);
     }
 
     setSelectedNote(id) {
@@ -386,7 +404,7 @@ class NoteEditor {
     }
 
     getTotalDuration() {
-        return this.notes.reduce((sum, n) => sum + n.duration, 0);
+        return NoteUtils.getTotalDuration(this.notes);
     }
 }
 

@@ -3,26 +3,7 @@ class MidiExporter {
         this.key = options.key || 'G';
         this.tempo = options.tempo || 120;
         this.timeSignature = options.timeSignature || '4/4';
-
-        this.noteSemitoneMap = {
-            1: 0,
-            2: 2,
-            3: 4,
-            4: 5,
-            5: 7,
-            6: 9,
-            7: 11
-        };
-
-        this.keySemitoneOffset = {
-            'C': 0,
-            'D': 2,
-            'E': 4,
-            'F': 5,
-            'G': 7,
-            'A': 9,
-            'B': 11
-        };
+        this.ticksPerQuarterNote = 480;
     }
 
     setKey(key) {
@@ -38,124 +19,44 @@ class MidiExporter {
     }
 
     _getMidiNoteNumber(pitch, octave) {
-        if (pitch === 0) return -1;
-
-        const baseSemitone = this.noteSemitoneMap[pitch] || 0;
-        const keyOffset = this.keySemitoneOffset[this.key] || 0;
-        const octaveOffset = (octave || 0) * 12;
-
-        const C4Midi = 60;
-        return C4Midi + keyOffset + baseSemitone + octaveOffset;
-    }
-
-    _writeVariableLength(value) {
-        let buffer = [];
-        let v = value;
-
-        buffer.push(v & 0x7F);
-        v >>= 7;
-
-        while (v > 0) {
-            buffer.push(0x80 | (v & 0x7F));
-            v >>= 7;
-        }
-
-        return buffer.reverse();
-    }
-
-    _writeInt16(value) {
-        return [
-            (value >> 8) & 0xFF,
-            value & 0xFF
-        ];
-    }
-
-    _writeInt32(value) {
-        return [
-            (value >> 24) & 0xFF,
-            (value >> 16) & 0xFF,
-            (value >> 8) & 0xFF,
-            value & 0xFF
-        ];
-    }
-
-    _writeString(str) {
-        const bytes = [];
-        for (let i = 0; i < str.length; i++) {
-            bytes.push(str.charCodeAt(i) & 0xFF);
-        }
-        return bytes;
+        return NoteUtils.getMidiNoteNumber(pitch, octave, this.key);
     }
 
     _buildHeaderChunk(numTracks) {
-        const header = [];
-
-        header.push(...this._writeString('MThd'));
-        header.push(...this._writeInt32(6));
-
-        const format = numTracks > 1 ? 1 : 0;
-        header.push(...this._writeInt16(format));
-
-        header.push(...this._writeInt16(numTracks));
-
-        const ticksPerQuarterNote = 480;
-        header.push(...this._writeInt16(ticksPerQuarterNote));
-
-        return header;
+        return MidiUtils.buildHeaderChunk(numTracks, this.ticksPerQuarterNote);
     }
 
     _buildTempoTrack() {
-        const events = [];
+        const [numerator, denominator] = this.timeSignature.split('/').map(n => parseInt(n));
 
-        const microsecondsPerQuarterNote = Math.round(60000000 / this.tempo);
-        events.push(0);
-        events.push(0xFF, 0x51, 0x03);
-        events.push(
-            (microsecondsPerQuarterNote >> 16) & 0xFF,
-            (microsecondsPerQuarterNote >> 8) & 0xFF,
-            microsecondsPerQuarterNote & 0xFF
+        const tempoEvent = MidiUtils.buildTempoMetaEvent(this.tempo);
+        const timeSigEvent = MidiUtils.buildTimeSignatureMetaEvent(numerator, denominator);
+        const keySigEvent = MidiUtils.buildKeySignatureMetaEvent(this.key, false);
+        const trackNameEvent = MidiUtils.buildTrackNameMetaEvent('Tempo Track');
+        const endEvent = MidiUtils.buildEndOfTrackMetaEvent();
+
+        const trackData = MidiUtils.combineEvents(
+            tempoEvent,
+            timeSigEvent,
+            keySigEvent,
+            trackNameEvent,
+            endEvent
         );
 
-        const [numerator, denominator] = this.timeSignature.split('/').map(n => parseInt(n));
-        const denominatorExp = Math.log2(denominator);
-        events.push(0);
-        events.push(0xFF, 0x58, 0x04);
-        events.push(numerator, denominatorExp, 24, 8);
-
-        const keyMap = {
-            'C': 0, 'D': 2, 'E': 4, 'F': -1, 'G': 1, 'A': 3, 'B': 5
-        };
-        const sf = keyMap[this.key] || 0;
-        events.push(0);
-        events.push(0xFF, 0x59, 0x02);
-        events.push(sf >= 0 ? sf : 0x100 + sf, 0);
-
-        events.push(0);
-        events.push(0xFF, 0x2F, 0x00);
-
-        return this._buildTrackChunk(events);
+        return MidiUtils.buildTrackChunk(trackData);
     }
 
     _buildNoteTrack(notes) {
         const events = [];
-        const ticksPerQuarterNote = 480;
-
         let totalTicks = 0;
 
-        events.push(0);
-        events.push(0xFF, 0x03);
-        const nameBytes = this._writeString('简谱旋律');
-        events.push(nameBytes.length, ...nameBytes);
-
-        events.push(0);
-        events.push(0xB0, 0x00, 0x00);
-
-        events.push(0);
-        events.push(0xC0, 0x00);
+        events.push(...MidiUtils.buildTrackNameMetaEvent('简谱旋律'));
+        events.push(...MidiUtils.buildControlChangeEvent(0, 0, 0, 0));
+        events.push(...MidiUtils.buildProgramChangeEvent(0, 0, 0));
 
         for (let i = 0; i < notes.length; i++) {
             const note = notes[i];
-            const durationTicks = Math.round(note.duration * ticksPerQuarterNote);
+            const durationTicks = Math.round(note.duration * this.ticksPerQuarterNote);
 
             if (note.pitch === 0) {
                 totalTicks += durationTicks;
@@ -165,39 +66,21 @@ class MidiExporter {
             const midiNote = this._getMidiNoteNumber(note.pitch, note.octave);
             if (midiNote < 0 || midiNote > 127) continue;
 
-            const velocity = note.tie ? 0 : 80;
+            const velocity = note.tie ? 1 : 80;
 
-            if (totalTicks === 0) {
-                events.push(0);
-            } else {
-                events.push(...this._writeVariableLength(totalTicks));
-            }
-            events.push(0x90, midiNote, velocity > 0 ? velocity : 1);
+            events.push(...MidiUtils.buildNoteOnEvent(midiNote, velocity, totalTicks));
             totalTicks = 0;
 
-            events.push(...this._writeVariableLength(durationTicks));
-            events.push(0x80, midiNote, 0);
+            events.push(...MidiUtils.buildNoteOffEvent(midiNote, 0, durationTicks));
         }
 
         if (totalTicks > 0) {
-            events.push(...this._writeVariableLength(totalTicks));
-            events.push(0x90, 60, 0);
+            events.push(...MidiUtils.buildNoteOnEvent(60, 0, totalTicks));
         }
 
-        events.push(0);
-        events.push(0xFF, 0x2F, 0x00);
+        events.push(...MidiUtils.buildEndOfTrackMetaEvent());
 
-        return this._buildTrackChunk(events);
-    }
-
-    _buildTrackChunk(trackData) {
-        const chunk = [];
-
-        chunk.push(...this._writeString('MTrk'));
-        chunk.push(...this._writeInt32(trackData.length));
-        chunk.push(...trackData);
-
-        return chunk;
+        return MidiUtils.buildTrackChunk(events);
     }
 
     export(notes) {

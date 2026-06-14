@@ -243,16 +243,12 @@ class ScoreRenderer {
     }
 
     _getOctaveOffset(octave) {
-        switch (octave) {
-            case -1: return 40;
-            case 1: return -40;
-            default: return 0;
-        }
+        return NoteUtils.getOctaveLabel(octave) === '低' ? 40 :
+               NoteUtils.getOctaveLabel(octave) === '高' ? -40 : 0;
     }
 
     _getNoteDisplay(pitch, octave) {
-        const numbers = ['1', '2', '3', '4', '5', '6', '7'];
-        return numbers[pitch - 1] || '1';
+        return NoteUtils.getNoteDisplay(pitch);
     }
 
     render() {
@@ -297,8 +293,7 @@ class ScoreRenderer {
         const beatsPerRow = Math.floor(lineWidth / (cfg.noteWidth + cfg.noteSpacing));
         const beatsPerBar = parseInt(this.timeSignature.split('/')[0]);
 
-        let totalBeats = 0;
-        this.notes.forEach(n => totalBeats += n.duration);
+        let totalBeats = NoteUtils.getTotalDuration(this.notes);
         const barCount = this.barLines.length + 1;
         totalBeats += barCount * 0.5;
 
@@ -464,10 +459,7 @@ class ScoreRenderer {
     }
 
     _getDurationFlags(duration) {
-        if (duration >= 1) return 0;
-        if (duration >= 0.5) return 1;
-        if (duration >= 0.25) return 2;
-        return 3;
+        return NoteUtils.getDurationFlags(duration);
     }
 
     _getFont() {

@@ -99,18 +99,24 @@
                     item.classList.add('selected');
                 }
 
+                const baseDuration = NoteUtils.getBaseDuration(note.duration, note.dotted);
+                const durationLabel = NoteUtils.getDurationLabel(note.duration);
+                const octaveLabel = NoteUtils.getOctaveLabel(note.octave);
+
                 let pitchText = note.pitch === 0 ? '休止符' :
-                    (note.octave === -1 ? '低' : note.octave === 1 ? '高' : '中') + note.pitch;
+                    octaveLabel + NoteUtils.getNoteDisplay(note.pitch);
                 if (note.pitch > 0 && note.dotted) pitchText += '·';
                 if (note.tie) pitchText += ' ⌒';
 
-                const durationText = note.duration >= 1
-                    ? note.duration + '拍'
-                    : (note.duration === 0.5 ? '1/2拍' : note.duration === 0.25 ? '1/4拍' : '短');
+                const durationText = baseDuration >= 1
+                    ? `${baseDuration}拍${note.dotted ? ' (附点)' : ''}`
+                    : `${baseDuration === 0.5 ? '1/2' : baseDuration === 0.25 ? '1/4' : baseDuration}拍${note.dotted ? ' (附点)' : ''}`;
+
+                const actualDurationText = `实际: ${note.duration.toFixed(2)}拍`;
 
                 item.innerHTML = `
-                    <span class="note-info">${idx + 1}. ${pitchText}</span>
-                    <span class="note-duration">${durationText}</span>
+                    <span class="note-info">${idx + 1}. ${pitchText} ${durationLabel ? '<small>(' + durationLabel + ')</small>' : ''}</span>
+                    <span class="note-duration" title="${actualDurationText}">${durationText}</span>
                 `;
 
                 item.addEventListener('click', () => {

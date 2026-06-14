@@ -7,26 +7,6 @@ class AudioSynthesizer {
         this.volume = options.volume || 0.6;
         this.waveType = options.waveType || 'sine';
 
-        this.noteSemitoneMap = {
-            1: 0,
-            2: 2,
-            3: 4,
-            4: 5,
-            5: 7,
-            6: 9,
-            7: 11
-        };
-
-        this.keySemitoneOffset = {
-            'C': 0,
-            'D': 2,
-            'E': 4,
-            'F': 5,
-            'G': 7,
-            'A': 9,
-            'B': 11
-        };
-
         this.isInitialized = false;
         this.activeOscillators = new Map();
     }
@@ -78,27 +58,15 @@ class AudioSynthesizer {
     }
 
     _getFrequency(pitch, octave) {
-        if (pitch === 0) return 0;
-
-        const baseSemitone = this.noteSemitoneMap[pitch] || 0;
-        const keyOffset = this.keySemitoneOffset[this.key] || 0;
-        const octaveOffset = (octave || 0) * 12;
-
-        const A4 = 440;
-        const A4Midi = 69;
-        const C4Midi = 60;
-        const targetMidi = C4Midi + keyOffset + baseSemitone + octaveOffset;
-        const semitonesFromA4 = targetMidi - A4Midi;
-
-        return A4 * Math.pow(2, semitonesFromA4 / 12);
+        return NoteUtils.getFrequency(pitch, octave, this.key);
     }
 
     getBeatDuration() {
-        return 60 / this.tempo;
+        return NoteUtils.getBeatDuration(this.tempo);
     }
 
     getNoteDuration(note) {
-        return note.duration * this.getBeatDuration();
+        return NoteUtils.getNoteDurationSeconds(note, this.tempo);
     }
 
     playNote(note, startTime, duration) {
