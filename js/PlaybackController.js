@@ -70,7 +70,8 @@ class PlaybackController {
             await this.synthesizer.init();
         }
 
-        const playNotes = notes || (this.noteEditor ? this.noteEditor.getNotes() : []);
+        let playNotes = notes || (this.noteEditor ? this.noteEditor.getNotes() : []);
+        playNotes = NoteUtils.cloneNotesArray(playNotes);
         if (!playNotes || playNotes.length === 0) {
             return;
         }
@@ -129,8 +130,8 @@ class PlaybackController {
     resume() {
         if (this.state !== 'paused') return;
 
-        const playNotes = this.noteEditor ? this.noteEditor.getNotes() : [];
-        if (playNotes.length === 0) return;
+        const originalNotes = this.noteEditor ? this.noteEditor.getNotes() : [];
+        if (originalNotes.length === 0) return;
 
         let resumedNotes = [];
         let remainingDuration = 0;
@@ -138,8 +139,8 @@ class PlaybackController {
         let startIndex = 0;
 
         const beatDur = this.synthesizer.getBeatDuration();
-        for (let i = 0; i < playNotes.length; i++) {
-            const noteDur = playNotes[i].duration * beatDur;
+        for (let i = 0; i < originalNotes.length; i++) {
+            const noteDur = originalNotes[i].duration * beatDur;
             if (skipDuration >= noteDur) {
                 skipDuration -= noteDur;
             } else {
@@ -149,13 +150,16 @@ class PlaybackController {
             }
         }
 
-        if (startIndex < playNotes.length) {
-            resumedNotes = playNotes.slice(startIndex);
+        if (startIndex < originalNotes.length) {
+            resumedNotes = NoteUtils.cloneNotesArray(originalNotes.slice(startIndex));
             if (resumedNotes.length > 0 && remainingDuration > 0) {
-                resumedNotes[0] = {
-                    ...resumedNotes[0],
-                    duration: remainingDuration / beatDur
-                };
+                const remainingBeats = remainingDuration / beatDur;
+                const firstNote = resumedNotes[0];
+                const fullBeats = NoteUtils.getBaseDuration(firstNote.duration, firstNote.dotted);
+                
+                if (Math.abs(remainingBeats - firstNote.duration) > 0.001) {
+                    resumedNotes[0] = NoteUtils.createTruncatedNote(firstNote, remainingBeats);
+                }
             }
         }
 

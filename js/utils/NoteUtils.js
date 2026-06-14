@@ -126,6 +126,38 @@ const NoteUtils = (function() {
         };
     }
 
+    function cloneNotesArray(notes) {
+        return notes.map(n => cloneNote(n));
+    }
+
+    function isDottedConsistent(note) {
+        if (!note.dotted) return true;
+        const baseDuration = note.duration / 1.5;
+        const standardBaseDurations = [4, 2, 1, 0.5, 0.25, 0.125, 0.0625];
+        for (const std of standardBaseDurations) {
+            if (Math.abs(baseDuration - std) < 0.0001) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function normalizeDotted(note) {
+        const normalized = cloneNote(note);
+        if (normalized.dotted && !isDottedConsistent(normalized)) {
+            normalized.dotted = false;
+        }
+        return normalized;
+    }
+
+    function createTruncatedNote(note, remainingBeats) {
+        const truncated = cloneNote(note);
+        truncated.duration = remainingBeats;
+        truncated.dotted = false;
+        truncated.tie = false;
+        return truncated;
+    }
+
     function notesEqual(a, b) {
         return a && b &&
             a.pitch === b.pitch &&
@@ -170,6 +202,10 @@ const NoteUtils = (function() {
         generateNoteId,
         generateBarLineId,
         cloneNote,
+        cloneNotesArray,
+        isDottedConsistent,
+        normalizeDotted,
+        createTruncatedNote,
         notesEqual,
         isTieContinuation,
         getTotalDuration,

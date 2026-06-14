@@ -155,22 +155,13 @@ class ScoreRenderer {
             }
         }
 
-        let position = 0;
-        if (insertIndex === 0) {
-            position = 0;
-        } else {
-            const prevNote = this.notes[insertIndex - 1];
-            const prevPos = prevNote ? (prevNote._position + prevNote.duration) : 0;
-            position = prevPos;
-        }
-
         let durationSum = 0;
         for (let i = 0; i < insertIndex; i++) {
             if (this.notes[i]) {
                 durationSum += this.notes[i].duration;
             }
         }
-        position = durationSum;
+        const position = durationSum;
 
         return { index: insertIndex, position };
     }
@@ -184,18 +175,25 @@ class ScoreRenderer {
         let durationInRow = 0;
         const beatsPerBar = parseInt(this.timeSignature.split('/')[0]);
 
-        const sortedNotes = [...this.notes].sort((a, b) => {
-            const aPos = a._position !== undefined ? a._position : 0;
-            const bPos = b._position !== undefined ? b._position : 0;
+        const notePositions = this.notes.map(() => 0);
+        let cumulativeDuration = 0;
+        this.notes.forEach((note, idx) => {
+            notePositions[idx] = cumulativeDuration;
+            cumulativeDuration += note.duration;
+        });
+
+        const sortedIndices = [...this.notes.keys()].sort((a, b) => {
+            const aPos = notePositions[a] !== undefined ? notePositions[a] : 0;
+            const bPos = notePositions[b] !== undefined ? notePositions[b] : 0;
             return aPos - bPos;
         });
 
-        let cumulativeDuration = 0;
-        sortedNotes.forEach((note, idx) => {
-            const originalIdx = this.notes.indexOf(note);
-            note._position = cumulativeDuration;
-            cumulativeDuration += note.duration;
+        cumulativeDuration = 0;
+        sortedIndices.forEach((originalIdx) => {
+            const note = this.notes[originalIdx];
+            const notePosition = notePositions[originalIdx];
 
+            cumulativeDuration = notePosition;
             const barLinesBefore = this.barLines.filter(bl => bl.position <= cumulativeDuration).length;
             const barsBefore = Math.floor(cumulativeDuration / beatsPerBar);
             const visiblePosition = cumulativeDuration + barLinesBefore * 0.5;
