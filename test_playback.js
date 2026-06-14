@@ -137,21 +137,72 @@ runTest('【NoteUtils.normalizeDotted】附点归一化', () => {
     return ok;
 });
 
-runTest('【NoteUtils.createTruncatedNote】创建截断音符', () => {
+runTest('【NoteUtils.resolveDurationToStandard】duration反推标准时值', () => {
+    let ok = true;
+
+    const testCases = [
+        { input: 4, expectedBase: 4, expectedDotted: false, matched: true, label: '全音符' },
+        { input: 3, expectedBase: 2, expectedDotted: true, matched: true, label: '二分附点' },
+        { input: 2, expectedBase: 2, expectedDotted: false, matched: true, label: '二分音符' },
+        { input: 1.5, expectedBase: 1, expectedDotted: true, matched: true, label: '四分附点' },
+        { input: 1, expectedBase: 1, expectedDotted: false, matched: true, label: '四分音符' },
+        { input: 0.75, expectedBase: 0.5, expectedDotted: true, matched: true, label: '八分附点' },
+        { input: 0.5, expectedBase: 0.5, expectedDotted: false, matched: true, label: '八分音符' },
+        { input: 0.375, expectedBase: 0.25, expectedDotted: true, matched: true, label: '十六分附点' },
+        { input: 0.25, expectedBase: 0.25, expectedDotted: false, matched: true, label: '十六分音符' },
+        { input: 0.125, expectedBase: 0.125, expectedDotted: false, matched: true, label: '三十二分' },
+        { input: 1.2, expectedBase: 1.2, expectedDotted: false, matched: false, label: '1.2拍非标准' },
+        { input: 0.8, expectedBase: 0.8, expectedDotted: false, matched: false, label: '0.8拍非标准' },
+        { input: 0.3, expectedBase: 0.3, expectedDotted: false, matched: false, label: '0.3拍非标准' }
+    ];
+
+    for (const tc of testCases) {
+        const result = NoteUtils.resolveDurationToStandard(tc.input);
+        ok = assertTrue(result.matched === tc.matched,
+            `${tc.label}(${tc.input}): matched=${result.matched}（期望${tc.matched}）`) && ok;
+        if (tc.matched) {
+            ok = assertClose(result.baseDuration, tc.expectedBase, 0.0001,
+                `${tc.label}: baseDuration=${result.baseDuration}（期望${tc.expectedBase}）`) && ok;
+            ok = assertTrue(result.dotted === tc.expectedDotted,
+                `${tc.label}: dotted=${result.dotted}（期望${tc.expectedDotted}）`) && ok;
+            ok = assertClose(result.matchedDuration, tc.input, 0.0001,
+                `${tc.label}: matchedDuration正确`) && ok;
+        }
+    }
+
+    return ok;
+});
+
+runTest('【NoteUtils.createTruncatedNote】创建截断音符（含标准附点时值匹配）', () => {
     let ok = true;
 
     const orig = { id: 'n1', pitch: 1, octave: 0, duration: 1.5, dotted: true, tie: true };
 
-    const truncated = NoteUtils.createTruncatedNote(orig, 0.3);
-    ok = assertClose(truncated.duration, 0.3, 0.001, '截断后duration为剩余时值') && ok;
-    ok = assertFalse(truncated.dotted, '截断后dotted必须为false') && ok;
-    ok = assertFalse(truncated.tie, '截断后tie必须为false') && ok;
-    ok = assertTrue(truncated.pitch === 1, '截断后pitch不变') && ok;
-    ok = assertTrue(truncated.id === 'n1', '截断后id不变') && ok;
+    const t1 = NoteUtils.createTruncatedNote(orig, 0.3);
+    ok = assertClose(t1.duration, 0.3, 0.001, '非标准0.3拍: duration正确') && ok;
+    ok = assertFalse(t1.dotted, '非标准0.3拍: dotted=false') && ok;
+    ok = assertFalse(t1.tie, '截断后tie=false') && ok;
 
-    assertTrue(orig.dotted === true, 'createTruncatedNote不修改原始对象 - dotted');
-    assertTrue(orig.duration === 1.5, 'createTruncatedNote不修改原始对象 - duration');
-    assertTrue(orig.tie === true, 'createTruncatedNote不修改原始对象 - tie');
+    const t2 = NoteUtils.createTruncatedNote(orig, 0.75);
+    ok = assertClose(t2.duration, 0.75, 0.001, '八分附点0.75拍: duration正确') && ok;
+    ok = assertTrue(t2.dotted, '八分附点0.75拍: dotted=true（自动匹配）') && ok;
+    ok = assertFalse(t2.tie, '截断后tie=false') && ok;
+
+    const t3 = NoteUtils.createTruncatedNote(orig, 1);
+    ok = assertClose(t3.duration, 1, 0.001, '四分1拍: duration正确') && ok;
+    ok = assertFalse(t3.dotted, '四分1拍: dotted=false') && ok;
+
+    const t4 = NoteUtils.createTruncatedNote(orig, 1.5);
+    ok = assertClose(t4.duration, 1.5, 0.001, '四分附点1.5拍: duration正确') && ok;
+    ok = assertTrue(t4.dotted, '四分附点1.5拍: dotted=true（自动匹配）') && ok;
+
+    const t5 = NoteUtils.createTruncatedNote(orig, 0.5);
+    ok = assertClose(t5.duration, 0.5, 0.001, '八分0.5拍: duration正确') && ok;
+    ok = assertFalse(t5.dotted, '八分0.5拍: dotted=false') && ok;
+
+    ok = assertTrue(orig.dotted === true, 'createTruncatedNote不修改原始对象 - dotted') && ok;
+    ok = assertClose(orig.duration, 1.5, 0.001, 'createTruncatedNote不修改原始对象 - duration') && ok;
+    ok = assertTrue(orig.tie === true, 'createTruncatedNote不修改原始对象 - tie') && ok;
 
     return ok;
 });
@@ -292,7 +343,110 @@ runTest('【模拟暂停恢复】非附点音符暂停在中间恢复', () => {
     return ok;
 });
 
-runTest('【模拟暂停恢复】多次暂停恢复不累积错误', () => {
+runTest('【模拟暂停恢复】截断剩余恰好等于标准附点时值', () => {
+    let ok = true;
+
+    const tempo = 120;
+    const beatDur = 60 / tempo;
+
+    const notes = [
+        { id: 'n1', pitch: 1, octave: 0, duration: 1.5, dotted: true, tie: false },
+        { id: 'n2', pitch: 2, octave: 0, duration: 1, dotted: false, tie: false },
+        { id: 'n3', pitch: 3, octave: 0, duration: 0.5, dotted: false, tie: false }
+    ];
+
+    const testCases = [
+        {
+            pauseSec: 0,
+            desc: '从n1开头开始（完整）',
+            expectedIndex: 0,
+            expectedDuration: 1.5,
+            expectedDotted: true,
+            expectTruncate: false
+        },
+        {
+            pauseSec: 0.375,
+            desc: 'n1播到一半，剩0.75拍（八分附点）',
+            expectedIndex: 0,
+            expectedDuration: 0.75,
+            expectedDotted: true,
+            expectTruncate: true
+        },
+        {
+            pauseSec: 0.25,
+            desc: 'n1播了0.25s，剩1拍',
+            expectedIndex: 0,
+            expectedDuration: 1,
+            expectedDotted: false,
+            expectTruncate: true
+        },
+        {
+            pauseSec: 0.5,
+            desc: 'n1播了0.5s，剩0.5拍（八分）',
+            expectedIndex: 0,
+            expectedDuration: 0.5,
+            expectedDotted: false,
+            expectTruncate: true
+        },
+        {
+            pauseSec: 0.75,
+            desc: '从n2开头开始（n1刚播完）',
+            expectedIndex: 1,
+            expectedDuration: 1,
+            expectedDotted: false,
+            expectTruncate: false
+        },
+        {
+            pauseSec: 0.625,
+            desc: 'n1播了0.625s，剩0.25拍（十六分）',
+            expectedIndex: 0,
+            expectedDuration: 0.25,
+            expectedDotted: false,
+            expectTruncate: true
+        }
+    ];
+
+    for (const tc of testCases) {
+        const workNotes = NoteUtils.cloneNotesArray(notes);
+        let skipDuration = tc.pauseSec;
+        let startIndex = 0;
+        let remainingDuration = 0;
+
+        for (let i = 0; i < workNotes.length; i++) {
+            const noteDur = workNotes[i].duration * beatDur;
+            if (skipDuration >= noteDur) {
+                skipDuration -= noteDur;
+            } else {
+                startIndex = i;
+                remainingDuration = noteDur - skipDuration;
+                break;
+            }
+        }
+
+        let resumedNotes = NoteUtils.cloneNotesArray(workNotes.slice(startIndex));
+        if (resumedNotes.length > 0 && remainingDuration > 0) {
+            const remainingBeats = remainingDuration / beatDur;
+            const firstNote = resumedNotes[0];
+            if (Math.abs(remainingBeats - firstNote.duration) > 0.001) {
+                resumedNotes[0] = NoteUtils.createTruncatedNote(firstNote, remainingBeats);
+            }
+        }
+
+        ok = assertTrue(startIndex === tc.expectedIndex,
+            `${tc.desc}: startIndex=${startIndex}（期望${tc.expectedIndex}）`) && ok;
+        ok = assertClose(resumedNotes[0].duration, tc.expectedDuration, 0.001,
+            `${tc.desc}: duration=${resumedNotes[0].duration}（期望${tc.expectedDuration}）`) && ok;
+        ok = assertTrue(resumedNotes[0].dotted === tc.expectedDotted,
+            `${tc.desc}: dotted=${resumedNotes[0].dotted}（期望${tc.expectedDotted}）`) && ok;
+    }
+
+    ok = assertTrue(notes[0].dotted === true, '所有测试后原始notes[0].dotted未变') && ok;
+    ok = assertClose(notes[0].duration, 1.5, 0.001, '所有测试后原始notes[0].duration未变') && ok;
+
+    return ok;
+});
+
+runTest('【多次暂停恢复不累积错误】', () => {
     let ok = true;
 
     const tempo = 120;

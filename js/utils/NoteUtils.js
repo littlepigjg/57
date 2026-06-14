@@ -150,11 +150,43 @@ const NoteUtils = (function() {
         return normalized;
     }
 
+    function resolveDurationToStandard(duration) {
+        const standardDurations = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.375, 0.25, 0.1875, 0.125, 0.09375, 0.0625];
+        const epsilon = 0.0001;
+
+        let bestMatch = null;
+        let bestDiff = Infinity;
+
+        for (const std of standardDurations) {
+            const diff = Math.abs(duration - std);
+            if (diff < epsilon && diff < bestDiff) {
+                bestMatch = std;
+                bestDiff = diff;
+            }
+        }
+
+        if (bestMatch !== null) {
+            const dotted = [3, 1.5, 0.75, 0.375, 0.1875, 0.09375].includes(bestMatch);
+            const base = dotted ? bestMatch / 1.5 : bestMatch;
+            return { baseDuration: base, dotted: dotted, matched: true, matchedDuration: bestMatch };
+        }
+
+        return { baseDuration: duration, dotted: false, matched: false, matchedDuration: duration };
+    }
+
     function createTruncatedNote(note, remainingBeats) {
         const truncated = cloneNote(note);
         truncated.duration = remainingBeats;
-        truncated.dotted = false;
         truncated.tie = false;
+
+        const resolved = resolveDurationToStandard(remainingBeats);
+        if (resolved.matched) {
+            truncated.dotted = resolved.dotted;
+            truncated.duration = resolved.matchedDuration;
+        } else {
+            truncated.dotted = false;
+        }
+
         return truncated;
     }
 
@@ -205,6 +237,7 @@ const NoteUtils = (function() {
         cloneNotesArray,
         isDottedConsistent,
         normalizeDotted,
+        resolveDurationToStandard,
         createTruncatedNote,
         notesEqual,
         isTieContinuation,
